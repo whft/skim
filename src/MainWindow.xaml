@@ -1,0 +1,203 @@
+<Window x:Class="Skim.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Skim"
+        Title="skim." Width="680" Height="550" MinWidth="600" MinHeight="530" WindowStartupLocation="CenterScreen"
+        FontFamily="./Fonts/#Manrope, Segoe UI" FontSize="14" Foreground="#152243" UseLayoutRounding="True"
+        AllowDrop="True" PreviewDragOver="DragOverWindow" PreviewDrop="Dropped" PreviewKeyDown="Shortcut"
+        Closing="ClosingWindow" Background="#F8FAFE" TextOptions.TextRenderingMode="Grayscale">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="10"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <SolidColorBrush x:Key="Ink" Color="#152243"/>
+        <SolidColorBrush x:Key="Muted" Color="#546587"/>
+        <SolidColorBrush x:Key="Accent" Color="#2459EF"/>
+        <Style TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="pill" Background="{TemplateBinding Background}" CornerRadius="28" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="pill" Property="Background" Value="#16678DE0"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="pill" Property="Opacity" Value=".65"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="pill" Property="Opacity" Value=".45"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="5,0"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="box" CornerRadius="14" Background="White" BorderThickness="1.2" BorderBrush="#DCE3F0">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <Path x:Name="symbol" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Stroke="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" StrokeThickness="1.6" Stretch="Uniform" Width="21" Height="21" HorizontalAlignment="Center" Margin="0,0,0,5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                <ContentPresenter HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Background" Value="#F1F6FF"/><Setter TargetName="box" Property="BorderBrush" Value="#92B4FD"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="box" Property="Background" Value="#E7EFFF"/>
+                                <Setter TargetName="box" Property="BorderBrush" Value="#3266FA"/>
+                                <Setter TargetName="box" Property="BorderThickness" Value="1.7"/>
+                                <Setter Property="Foreground" Value="#1B51E3"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Float" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="White"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="CornerRadius" Value="17"/>
+            <Setter Property="Effect"><Setter.Value>
+                <DropShadowEffect Direction="270" ShadowDepth="6" BlurRadius="24" Color="#224587" Opacity=".13"/>
+            </Setter.Value></Setter>
+        </Style>
+        <Style TargetType="Path">
+            <Setter Property="Stroke" Value="{StaticResource Ink}"/>
+            <Setter Property="StrokeThickness" Value="1.65"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64"/>
+            <RowDefinition/>
+            <RowDefinition Height="111"/>
+            <RowDefinition Height="215"/>
+        </Grid.RowDefinitions>
+        <Grid Grid.RowSpan="3">
+            <Grid.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,.75">
+                    <GradientStop Color="#F4F8FF"/>
+                    <GradientStop Offset=".53" Color="#E6F0FF"/>
+                    <GradientStop Offset="1" Color="#CCDEFF"/>
+                </LinearGradientBrush>
+            </Grid.Background>
+        </Grid>
+        <Grid Background="Transparent" MouseLeftButtonDown="MoveWindow" Margin="32,0,16,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <TextBlock FontSize="30" FontWeight="ExtraBold" Text="skim"/>
+                <Ellipse Width="6.6" Height="6.6" Fill="{StaticResource Accent}" Margin="2,0,0,8" VerticalAlignment="Bottom"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Height="36">
+                <Button Click="OpenFolder" Padding="11,6" ToolTip="Open the save folder">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="M1,4 Q1,2 3,2 H8 L11,5 H18 Q20,5 20,7 V16 Q20,18 18,18 H3 Q1,18 1,16 Z M1,8 H20" Margin="0,0,9,0"/>
+                        <TextBlock Text="Downloads"/>
+                    </StackPanel>
+                </Button>
+                <Border Height="18" Width="1" Background="#301A3671" Margin="10,0"/>
+                <Button Width="37" Click="Minimize" AutomationProperties.Name="Minimize"><Path Data="M1,1 H13"/></Button>
+                <Button Width="37" Click="Maximize" AutomationProperties.Name="Maximize"><Path Data="M2,1 H10 Q12,1 12,3 V10 Q12,12 10,12 H3 Q1,12 1,10 V3 Q1,1 2,1Z" StrokeThickness="1.3"/></Button>
+                <Button Width="37" Click="Exit" AutomationProperties.Name="Close"><Path Data="M1,1 L12,12 M12,1 L1,12" StrokeThickness="1.4"/></Button>
+            </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1" Name="Welcome" Margin="34,0,34,0" MaxWidth="840">
+            <Viewbox HorizontalAlignment="Right" MaxWidth="322" MaxHeight="192" Width="{Binding ActualWidth, ElementName=ArtSlot}">
+                <Grid Width="322" Height="178">
+                    <Path Margin="0" HorizontalAlignment="Left" VerticalAlignment="Top" Stroke="#759BED" StrokeThickness="2.4" StrokeDashArray="2 3.3" StrokeDashCap="Round" Data="M4,152 C40,157 110,141 108,103 C106,70 62,86 76,116 C93,152 150,146 191,105"/>
+                    <local:Plane Width="164" Height="131" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,7,9,0">
+                        <local:Plane.Effect><DropShadowEffect Direction="285" BlurRadius="18" ShadowDepth="14" Opacity=".26" Color="#184CC0"/></local:Plane.Effect>
+                    </local:Plane>
+                </Grid>
+            </Viewbox>
+            <Grid IsHitTestVisible="False" Margin="272,0,0,0" Name="ArtSlot"/>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="0,14,0,0">
+                <TextBlock FontSize="34" FontWeight="ExtraBold" Text="Drop links here"/>
+                <TextBlock Foreground="{StaticResource Muted}" FontSize="15" Margin="1,5,0,0" Text="YouTube, Shorts, TikTok and more"/>
+                <Button Name="FileButton" Click="PickFiles" Height="34" HorizontalAlignment="Left" Margin="-7,9,0,0" Padding="8,0" Foreground="#1E53DC" ToolTip="Convert files from this PC">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="M7,1 V13 M1,7 H13" Stroke="#1E53DC" StrokeThickness="1.9" Margin="0,0,7,0"/>
+                        <TextBlock Text="Add files"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1" Name="Queue" Visibility="Collapsed" Margin="34,0,34,0" MaxWidth="840">
+            <Grid.RowDefinitions><RowDefinition Height="50"/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Name="QueueTitle" Text="Queue" FontSize="23" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Button Name="ClearButton" Content="Clear" HorizontalAlignment="Right" Height="34" Click="Clear"/>
+            <ScrollViewer Name="Jobs" VerticalScrollBarVisibility="Auto" Grid.Row="1" Padding="0,2,6,4">
+                <StackPanel Name="Rows"/>
+            </ScrollViewer>
+        </Grid>
+        <Grid Grid.Row="2" Margin="34,0" Height="60" MaxWidth="840" Name="LinkBar">
+            <Border Style="{StaticResource Float}"/>
+            <DockPanel Margin="19,0,9,0">
+                <Path Data="M9,7 L12,4 C18,-2 25,5 19,11 L16,14 M13,15 L10,18 C4,24 -3,17 3,11 L6,8 M7,15 L15,7" Stroke="{StaticResource Muted}" Margin="0,0,14,0"/>
+                <Button Name="PasteButton" DockPanel.Dock="Right" Background="#E9F1FF" Foreground="#2054D9" Content="Paste" Padding="20,7" Height="40" Click="Paste"/>
+                <Button Name="AddMore" DockPanel.Dock="Right" Margin="0,0,6,0" Height="34" Visibility="Collapsed" Click="PickFiles" ToolTip="Add files" AutomationProperties.Name="Add files">
+                    <Path Data="M8,1 V15 M1,8 H15"/>
+                </Button>
+                <Grid>
+                    <TextBox Name="Links" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" FontSize="15"
+                             AcceptsReturn="False" MaxLines="1" TextChanged="InputChanged" AutomationProperties.Name="Media links" Padding="0,0,8,0"/>
+                    <TextBlock Name="Hint" Text="Paste one or more links" IsHitTestVisible="False" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                </Grid>
+            </DockPanel>
+        </Grid>
+        <TextBlock Grid.Row="2" Name="Notice" Margin="34,0,34,0" FontSize="12" HorizontalAlignment="Center"
+                   VerticalAlignment="Bottom" Foreground="#AC253C" TextTrimming="CharacterEllipsis"/>
+        <Grid Grid.Row="3" MaxWidth="840" Margin="34,20,34,24">
+            <Grid.RowDefinitions><RowDefinition Height="31"/><RowDefinition Height="75"/><RowDefinition Height="17"/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Text="Save as" FontSize="15" FontWeight="Bold"/>
+            <UniformGrid Grid.Row="1" Rows="1" Name="Formats" Margin="-5,0">
+                <RadioButton IsChecked="True" Content="MP4" ToolTip="H.264 video · AAC audio" Tag="M4,3 H20 Q23,3 23,6 V18 Q23,21 20,21 H4 Q1,21 1,18 V6 Q1,3 4,3 Z M10,8 L16,12 10,16 Z"/>
+                <RadioButton Content="MKV" ToolTip="Keep original tracks" Tag="M4,2 H20 Q22,2 22,4 V20 Q22,22 20,22 H4 Q2,22 2,20 V4 Q2,2 4,2 Z M7,2 V22 M17,2 V22 M2,9 H7 M2,15 H7 M17,9 H22 M17,15 H22 M7,12 H17"/>
+                <RadioButton Content="MP3" ToolTip="High quality variable bitrate" Tag="M9,18 V5 L21,2 V15 M9,9 L21,6 M9,18 A3.6,3.1 0 1 1 1.8,18 A3.6,3.1 0 1 1 9,18 M21,15 A3.6,3.1 0 1 1 13.8,15 A3.6,3.1 0 1 1 21,15"/>
+                <RadioButton Content="M4A" ToolTip="AAC audio" Tag="M2,15 V12 A10,10 0 0 1 22,12 V15 M2,13 H7 V21 H5 Q2,21 2,18 Z M22,13 H17 V21 H19 Q22,21 22,18 Z"/>
+                <RadioButton Content="WAV" ToolTip="Uncompressed 16-bit PCM" Tag="M2,10 V14 M6,6 V18 M10,2 V22 M14,8 V16 M18,5 V19 M22,10 V14"/>
+            </UniformGrid>
+            <DockPanel Grid.Row="3">
+                <Button DockPanel.Dock="Right" Name="Go" Height="48" MinWidth="179" Background="{StaticResource Accent}" Foreground="White" Click="Start">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Name="shell" Background="{TemplateBinding Background}" CornerRadius="15" Padding="20,0">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="shell" Property="Background" Value="#1543D6"/></Trigger>
+                                <Trigger Property="IsPressed" Value="True"><Setter TargetName="shell" Property="Background" Value="#1732A4"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Name="Arrow" Stroke="White" Data="M8,0 V11 M3,6 L8,11 13,6 M1,16 H15" StrokeThickness="2" Margin="0,0,10,0"/>
+                        <TextBlock Name="ActionText" FontSize="15" Text="Download"/>
+                    </StackPanel>
+                </Button>
+                <Button Name="Location" Click="ChooseFolder" FontWeight="Normal" HorizontalAlignment="Left" Margin="-9,0,6,0">
+                    <DockPanel>
+                        <Path Data="M1,4 Q1,2 3,2 H8 L11,5 H18 Q20,5 20,7 V16 Q20,18 18,18 H3 Q1,18 1,16 Z M1,8 H20" Margin="0,0,10,0"/>
+                        <Path DockPanel.Dock="Right" Data="M1,1 L5,5 9,1" Margin="10,0,0,0"/>
+                        <TextBlock Name="Destination" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Button>
+            </DockPanel>
+        </Grid>
+        <Border Grid.RowSpan="4" Name="DropTarget" IsHitTestVisible="False" Visibility="Collapsed" BorderThickness="3" BorderBrush="{StaticResource Accent}" CornerRadius="12" Background="#122459EF"/>
+    </Grid>
+</Window>
