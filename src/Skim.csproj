@@ -10,11 +10,12 @@
     <DebugType>none</DebugType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>../assets/skim.ico</ApplicationIcon>
     <AssemblyName>skim</AssemblyName>
     <Product>skim.</Product>
     <Company>whft</Company>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>

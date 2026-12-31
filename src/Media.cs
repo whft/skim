@@ -8,10 +8,29 @@ namespace Skim;
 
 public sealed record Source(string Value, bool Local)
 {
-    public string Label => Local ? Path.GetFileName(Value) : new Uri(Value).GetLeftPart(UriPartial.Path);
+    public string Label
+    {
+        get
+        {
+            if (Local) return Path.GetFileName(Value);
+            var uri = new Uri(Value);
+            if (uri.Host is "youtube.com" or "www.youtube.com" or "m.youtube.com" or "youtu.be")
+            {
+                var shortForm = uri.AbsolutePath.StartsWith("/shorts/", StringComparison.Ordinal);
+                var id = uri.Host == "youtu.be" || shortForm
+                    ? uri.Segments.Last().TrimEnd('/')
+                    : Regex.Match(uri.Query, @"[?&]v=([^&]+)").Groups[1].Value;
+                if (Regex.IsMatch(id, @"^[a-zA-Z0-9_-]{11}$"))
+                    return (shortForm ? "YouTube Short" : "YouTube") + "  ·  " + id;
+            }
+            return uri.GetLeftPart(UriPartial.Path);
+        }
+    }
 
     public static IEnumerable<Source> FromText(string text)
     {
+        text = Regex.Replace(text, @"\\(?=[:./?&=_#-])", "");
+        text = Regex.Replace(text, @"\\(?=\s|$)", " ");
         foreach (Match match in Regex.Matches(text, @"https?://[^\s<>""\u0000]+", RegexOptions.IgnoreCase))
         {
             var value = match.Value.TrimEnd('.', ',', ';', '!', '?');

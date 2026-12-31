@@ -23,6 +23,20 @@ try
     var serve = Serve(bytes);
     var parsed = Source.FromText($"a {host}/clip.webm?x=1&b=c\r\n{host}/two.webm file:///C:/not-media").ToArray();
     Check(parsed.Length == 2 && parsed[0].Value.EndsWith("?x=1&b=c"), "batch paste");
+    var escaped = """
+        https\://www\.youtube.com/shorts/-abcdef1234\
+        https\://www\.youtube.com/watch?v=abc12345678\
+        https\://www\.youtube.com/watch?v=abc12345679
+        """;
+    var links = Source.FromText(escaped).ToArray();
+    Check(links.Length == 3 && links[0].Value == "https://www.youtube.com/shorts/-abcdef1234" &&
+        links[1].Value == "https://www.youtube.com/watch?v=abc12345678" &&
+        links.Select(link => link.Label).Distinct().Count() == 3, "escaped batch");
+    Check(!Source.FromText(@"https://user:password@example.com/ https://example.com/path\invalid").Any(),
+        "invalid links");
+    Check(Source.FromText("https://example.com/path?key=secret").Single().Label == "https://example.com/path",
+        "private query in label");
+    Console.WriteLine("Escaped URLs, unique labels, invalid URLs, query privacy OK");
     foreach (var (format, codecs) in new (string, string[])[] {
         ("MP4", ["h264", "aac"]), ("MKV", ["vp9", "opus"]), ("MP3", ["mp3"]),
         ("M4A", ["aac"]), ("WAV", ["pcm_s16le"]) })

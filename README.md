@@ -8,7 +8,7 @@ Drop in a link, pick a format, hit Download. If the file is already on your PC, 
 
 Extract the whole zip and open **skim.exe**. Keep the tools folder next to it. Everything you need is in there.
 
-- Paste a batch with Ctrl+V. Each link gets its own file.
+- Paste a batch with Ctrl+V. Links copied with Markdown escapes work too. The queue keeps the original order and skips duplicate pending links.
 - Pick MP4 for playback or MKV to keep the original video and audio tracks. For audio, there’s MP3, M4A and WAV.
 - Files go to `Downloads\Skim`. Click the path to change it. The folder button at the top opens it.
 - Esc stops the queue. Hit Download again to retry anything that didn’t finish.
