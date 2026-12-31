@@ -15,7 +15,7 @@
     <AssemblyName>skim</AssemblyName>
     <Product>skim.</Product>
     <Company>whft</Company>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>

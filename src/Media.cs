@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -43,15 +44,25 @@ public sealed record Source(string Value, bool Local)
     }
 }
 
+public readonly record struct VideoOptions(int ShortEdge = 0, int LimitMB = 0)
+{
+    public long LimitBytes => LimitMB * 1_000_000L;
+    public string Sort => ShortEdge == 0 ? "hasvid,res,fps,quality" : $"hasvid,res:{ShortEdge},fps,quality";
+}
+
 public sealed class Media(string root)
 {
     readonly string ytdlp = Path.Combine(root, "tools", "yt", "yt-dlp.exe");
     readonly string deno = Path.Combine(root, "tools", "deno", "deno.exe");
     readonly string bin = Path.Combine(root, "tools", "ffmpeg", "bin");
 
-    public async Task<string> Save(Source source, string format, string destination, Action<string> update, CancellationToken token)
+    public async Task<string> Save(Source source, string format, string destination, Action<string> update,
+        CancellationToken token, VideoOptions options = default)
     {
         var video = format is "MP4" or "MKV";
+        if (!video) options = default;
+        if (options.ShortEdge is < 0 or > 16384 || options.ShortEdge % 2 != 0 || options.LimitMB is < 0 or > 1000)
+            throw new ArgumentOutOfRangeException(nameof(options));
         Directory.CreateDirectory(destination);
         var temp = Path.Combine(destination, ".skim-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
@@ -70,9 +81,9 @@ public sealed class Media(string root)
                     "--match-filters", "!is_live", "--windows-filenames", "--no-simulate", "--newline", "--progress",
                     "--progress-delta", "0.4", "--progress-template", "download:percent:%(progress._percent_str)s",
                     "--print", "before_dl:name:%(title)j", "--print", "after_move:file:%(filepath)j",
-                    "-P", temp, "-o", "source.%(ext)s", "-f", video ? "bv+ba/b/bv" : "ba/b"
+                    "-P", temp, "-o", "source.%(ext)s", "-f", video ? "bv*+ba/b/bv" : "ba/b"
                 };
-                if (format == "MP4") args.AddRange(["-S", "res,vcodec:h264,acodec:aac"]);
+                if (video) args.AddRange(["--format-sort-force", "-S", options.Sort]);
                 args.AddRange(["--", input]);
                 string? path = null;
                 await Run(ytdlp, args, line =>
@@ -92,38 +103,54 @@ public sealed class Media(string root)
             if (!video && tracks.Audio == null) throw new IOException("No audio track. Try MP4 or MKV.");
             var extension = "." + format.ToLowerInvariant();
             var result = Path.Combine(temp, "out" + extension);
-            var convert = new List<string> {
-                "-nostdin", "-v", "error", "-xerror", "-n", "-protocol_whitelist", "file", "-i", input,
-                "-map_metadata", "-1", "-map_chapters", "-1"
-            };
-            if (video) convert.AddRange(["-map", "0:V:0", "-map", "0:a:0?"]);
-            else convert.AddRange(["-map", "0:a:0", "-vn"]);
-            switch (format)
+            var limit = options.LimitBytes;
+            var fit = limit > 0 && new FileInfo(input).Length >= limit;
+            if (!fit)
             {
-                case "MP4":
-                    if (tracks.Video == "h264") convert.AddRange(["-c:v", "copy"]);
-                    else convert.AddRange(["-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-                        "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p"]);
-                    if (tracks.Audio == "aac") convert.AddRange(["-c:a", "copy"]);
+                var convert = Input(input);
+                if (video)
+                {
+                    convert.AddRange(["-map", "0:V:0", "-map", "0:a:0?"]);
+                    if (ShouldScale(tracks, options.ShortEdge) || (format == "MP4" && tracks.Video != "h264"))
+                    {
+                        convert.AddRange(["-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+                            "-vf", Scale(tracks, options.ShortEdge), "-pix_fmt", "yuv420p"]);
+                    }
+                    else convert.AddRange(["-c:v", "copy"]);
+                    if (format == "MKV" || tracks.Audio == "aac") convert.AddRange(["-c:a", "copy"]);
                     else convert.AddRange(["-c:a", "aac", "-b:a", "192k"]);
-                    convert.AddRange(["-movflags", "+faststart"]);
-                    break;
-                case "MKV": convert.AddRange(["-c", "copy"]); break;
-                case "M4A": convert.AddRange(tracks.Audio == "aac" ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "192k"]); break;
-                case "MP3": convert.AddRange(["-c:a", "libmp3lame", "-q:a", "0", "-ac", "2"]); break;
-                case "WAV": convert.AddRange(["-c:a", "pcm_s16le", "-rf64", "auto"]); break;
-                default: throw new ArgumentException("Choose a format.");
+                    if (format == "MP4") convert.AddRange(["-movflags", "+faststart"]);
+                }
+                else
+                {
+                    convert.AddRange(["-map", "0:a:0", "-vn"]);
+                    switch (format)
+                    {
+                        case "M4A": convert.AddRange(tracks.Audio == "aac" ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "192k"]); break;
+                        case "MP3": convert.AddRange(["-c:a", "libmp3lame", "-q:a", "0", "-ac", "2"]); break;
+                        case "WAV": convert.AddRange(["-c:a", "pcm_s16le", "-rf64", "auto"]); break;
+                        default: throw new ArgumentException("Choose a format.");
+                    }
+                }
+                convert.Add(result);
+                await Encode(convert, "Saving " + format, update, token);
+                fit = limit > 0 && new FileInfo(result).Length >= limit;
             }
-            convert.AddRange(["-progress", "pipe:1", result]);
-            update("Saving " + format);
-            await Run(Path.Combine(bin, "ffmpeg.exe"), convert, line =>
+            if (fit)
             {
-                if (line.StartsWith("out_time=") && line.Length >= 17)
-                    update("Saving " + format + "  " + line.Substring(9, 8));
-            }, token);
+                File.Delete(result);
+                await Compress(input, result, tracks, options, update, token);
+            }
+            if (limit > 0 && new FileInfo(result).Length >= limit)
+                throw new IOException("Video is over the limit. Choose a larger size.");
             var check = await Probe(result, token);
             if ((video && check.Video == null) || ((!video || tracks.Audio != null) && check.Audio == null))
                 throw new IOException("The output is missing a track.");
+            if (ShouldScale(check, options.ShortEdge))
+                throw new IOException("Output exceeded the selected resolution.");
+            if (fit && tracks.Duration > 0 && check.Duration + 0.5 < tracks.Duration)
+                throw new IOException("Compressed video ended early. Try a larger size.");
+            if (limit > 0) title += $" - {options.LimitMB} MB";
             token.ThrowIfCancellationRequested();
             return Place(result, destination, CleanTitle(title), extension);
         }
@@ -161,23 +188,100 @@ public sealed class Media(string root)
         throw new IOException("Too many copies in this folder.");
     }
 
-    async Task<(string? Video, string? Audio)> Probe(string input, CancellationToken token)
+    sealed record Tracks(string? Video, string? Audio, int Width, int Height, double Duration)
+    {
+        public int ShortEdge => Math.Min(Width, Height);
+    }
+
+    static bool ShouldScale(Tracks info, int cap) => cap > 0 && info.ShortEdge > cap;
+
+    static string Scale(Tracks info, int cap) => ShouldScale(info, cap)
+        ? $"scale='if(lte(iw,ih),{cap},-2)':'if(lte(iw,ih),-2,{cap})':flags=lanczos"
+        : "pad=ceil(iw/2)*2:ceil(ih/2)*2";
+
+    static List<string> Input(string input) =>
+    [
+        "-nostdin", "-v", "error", "-xerror", "-n", "-progress", "pipe:1",
+        "-protocol_whitelist", "file", "-i", input, "-map_metadata", "-1", "-map_chapters", "-1"
+    ];
+
+    async Task Encode(List<string> args, string label, Action<string> update, CancellationToken token)
+    {
+        update(label);
+        await Run(Path.Combine(bin, "ffmpeg.exe"), args, line =>
+        {
+            if (line.StartsWith("out_time=") && line.Length >= 17)
+                update(label + "  " + line.Substring(9, 8));
+        }, token);
+    }
+
+    async Task Compress(string input, string result, Tracks info, VideoOptions options,
+        Action<string> update, CancellationToken token)
+    {
+        if (!double.IsFinite(info.Duration) || info.Duration <= 0)
+            throw new IOException("No reliable duration. Choose Off under Compress.");
+        var limit = options.LimitBytes;
+        var budget = Math.Min(100_000, (limit - 32_000) * 0.95 * 8 / info.Duration / 1000);
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            int audioRate = info.Audio == null ? 0 : budget switch
+            {
+                < 250 => 40, < 600 => 64, < 1500 => 96, < 3000 => 128, _ => 192
+            };
+            int rate = (int)budget - audioRate;
+            if (rate < 70) break;
+            int edge = rate switch
+            {
+                < 200 => 240, < 450 => 360, < 950 => 480, < 2100 => 720,
+                < 5000 => 1080, < 9500 => 1440, _ => int.MaxValue
+            };
+            if (options.ShortEdge > 0) edge = Math.Min(edge, options.ShortEdge);
+            var args = Input(input);
+            args.AddRange(["-map", "0:V:0", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-vf", Scale(info, edge), "-preset", "fast", "-b:v", $"{rate}k",
+                "-passlogfile", Path.Combine(Path.GetDirectoryName(result)!, $"encode-{attempt}")]);
+            var passOne = new List<string>(args) { "-pass", "1", "-an", "-f", "null", "-" };
+            await Encode(passOne, "Analyzing", update, token);
+            args.AddRange(["-pass", "2"]);
+            if (audioRate > 0)
+                args.AddRange(["-map", "0:a:0", "-c:a", "aac", "-b:a", $"{audioRate}k", "-ac", "2"]);
+            if (Path.GetExtension(result) == ".mp4") args.AddRange(["-movflags", "+faststart"]);
+            args.Add(result);
+            await Encode(args, "Compressing", update, token);
+            var bytes = new FileInfo(result).Length;
+            if (bytes < limit) return;
+            File.Delete(result);
+            budget *= 0.92 * limit / bytes;
+        }
+        throw new IOException("Too long for this size. Choose a larger limit or a shorter clip.");
+    }
+
+    async Task<Tracks> Probe(string input, CancellationToken token)
     {
         var json = new StringBuilder();
         await Run(Path.Combine(bin, "ffprobe.exe"), ["-v", "error", "-protocol_whitelist", "file",
-            "-show_entries", "stream=codec_type,codec_name:stream_disposition=attached_pic", "-of", "json", input],
-            line => json.AppendLine(line), token);
+            "-show_entries", "format=duration:stream=codec_type,codec_name,width,height:stream_disposition=attached_pic",
+            "-of", "json", input], line => json.AppendLine(line), token);
         using var data = JsonDocument.Parse(json.ToString());
         string? video = null, audio = null;
+        int width = 0, height = 0;
+        double duration = 0;
+        if (data.RootElement.TryGetProperty("format", out var format) && format.TryGetProperty("duration", out var time))
+            double.TryParse(time.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out duration);
         foreach (var stream in data.RootElement.GetProperty("streams").EnumerateArray())
         {
             if (!stream.TryGetProperty("codec_name", out var name)) continue;
             var type = stream.GetProperty("codec_type").GetString();
-            if (type == "video" && stream.GetProperty("disposition").GetProperty("attached_pic").GetInt32() == 0)
-                video ??= name.GetString();
+            if (video == null && type == "video" && stream.GetProperty("disposition").GetProperty("attached_pic").GetInt32() == 0)
+            {
+                video = name.GetString();
+                width = stream.GetProperty("width").GetInt32();
+                height = stream.GetProperty("height").GetInt32();
+            }
             if (type == "audio") audio ??= name.GetString();
         }
-        return (video, audio);
+        return new Tracks(video, audio, width, height, duration);
     }
 
     static async Task Run(string exe, IEnumerable<string> args, Action<string> read, CancellationToken token)

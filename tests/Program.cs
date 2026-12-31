@@ -9,7 +9,7 @@ var folder = Path.Combine(temp.FullName, "save with spaces");
 var media = new Media(root);
 var bin = Path.Combine(root, "tools", "ffmpeg", "bin");
 Environment.SetEnvironmentVariable("PATH", Environment.SystemDirectory);
-using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(180));
 var token = timeout.Token;
 using var listener = new TcpListener(IPAddress.Loopback, 0);
 listener.Start();
@@ -60,10 +60,73 @@ try
     catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
     Check(!Directory.EnumerateDirectories(folder).Any() && Directory.GetFiles(folder).Length == 7, "cleanup");
     Console.WriteLine("Batch, local conversion, duplicate, bad input, cancel, cleanup OK");
+    await TestVideoOptions();
     await timeout.CancelAsync();
     try { await serve; } catch (OperationCanceledException) { }
 }
 finally { listener.Stop(); temp.Delete(true); }
+
+async Task TestVideoOptions()
+{
+    string Clip(string name) => Path.Combine(temp.FullName, name);
+    var original = Clip("vertical.mp4");
+    await Run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=12:d=1",
+        "-c:v", "libx264", "-preset", "ultrafast", original);
+    var portrait = new Source(original, true);
+    foreach (int cap in new[] { 0, 4320, 2160, 1440, 1080, 720, 480, 360 })
+    {
+        var options = new VideoOptions(cap);
+        var expected = cap == 0 ? "hasvid,res,fps,quality" : $"hasvid,res:{cap},fps,quality";
+        Check(options.Sort == expected, "sort");
+        var path = await media.Save(portrait, cap == 480 ? "MKV" : "MP4", folder, _ => { }, token, options);
+        var size = await Run("ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height", "-of", "csv=p=0", path);
+        Check(size.Trim() == (cap switch { 360 => "360,640", 480 => "480,854", _ => "720,1280" }), "portrait " + size);
+    }
+    Console.WriteLine("Best and 7 resolution caps, portrait, no upscaling OK");
+    var source = Clip("horizontal.mkv");
+    await Run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=12,noise=alls=13:allf=t+u",
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=12", "-c:v", "libx264", "-preset", "ultrafast",
+        "-crf", "14", "-c:a", "aac", source);
+    var before = new FileInfo(source).Length;
+    Check(before > 20_000_000, "compression fixture too small");
+    foreach (var limit in new[] { 20, 10 })
+    {
+        var steps = new List<string>();
+        var path = await media.Save(new Source(source, true), "MP4", folder, steps.Add, token,
+            new VideoOptions(limit == 20 ? 0 : 360, limit));
+        var bytes = new FileInfo(path).Length;
+        Check(steps.Contains("Analyzing") && steps.Contains("Compressing") && bytes < limit * 1_000_000L, "compression");
+        var result = await Run("ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height:format=duration",
+            "-of", "json", path);
+        using var probe = System.Text.Json.JsonDocument.Parse(result);
+        var streams = probe.RootElement.GetProperty("streams");
+        var duration = double.Parse(probe.RootElement.GetProperty("format").GetProperty("duration").GetString()!,
+            System.Globalization.CultureInfo.InvariantCulture);
+        Check(streams[0].GetProperty("codec_name").GetString() == "h264" &&
+            streams[1].GetProperty("codec_name").GetString() == "aac" &&
+            streams[0].GetProperty("height").GetInt32() == (limit == 20 ? 720 : 360) &&
+            Math.Abs(duration - 12) < .15, "compressed output tracks or duration");
+        await Run("ffmpeg", "-v", "error", "-xerror", "-i", path, "-f", "null", "-");
+        Console.WriteLine($"{limit} MB: {before} -> {bytes} bytes, H.264/AAC, full decode OK");
+    }
+    var updates = new List<string>();
+    await media.Save(portrait, "MP4", folder, updates.Add, token, new VideoOptions(0, 20));
+    Check(!updates.Contains("Analyzing"), "unneeded recompression");
+    using var stop = new CancellationTokenSource();
+    try
+    {
+        await media.Save(new Source(source, true), "MP4", folder, step =>
+        {
+            if (step.StartsWith("Analyzing  ")) stop.Cancel();
+        }, stop.Token, new VideoOptions(0, 10));
+        throw new Exception("Compression cancel ignored");
+    }
+    catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    Check(!Directory.EnumerateDirectories(folder).Any() && new FileInfo(source).Length == before,
+        "source preserved and compression cleanup");
+    Console.WriteLine("Small file, original preservation, cancellation and cleanup OK");
+}
 
 async Task Serve(byte[] bytes)
 {

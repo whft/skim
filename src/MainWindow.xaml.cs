@@ -20,7 +20,8 @@ public partial class MainWindow : Window
 
     sealed class Item(Source source, TextBlock name, TextBlock status, Grid row)
     {
-        public Source Source { get; } = source;
+        public Source Source { get; set; } = source;
+        public long VideoBytes { get; set; }
         public TextBlock Name { get; } = name;
         public TextBlock Status { get; } = status;
         public Grid Row { get; } = row;
@@ -240,9 +241,35 @@ public partial class MainWindow : Window
         return true;
     }
 
+    string Format => (string)Formats.Children.OfType<RadioButton>().First(b => b.IsChecked == true).Content;
+
+    static int Selected(ComboBox picker) => int.Parse((string)((ComboBoxItem)picker.SelectedItem).Tag);
+
+    VideoOptions Options => Format is "MP4" or "MKV" ? new(Selected(Quality), Selected(Limit)) : default;
+
+    IEnumerable<Item> OversizeVideos()
+    {
+        var bytes = Options.LimitBytes;
+        return items.Where(i => i.Saved != null && bytes > 0 && i.VideoBytes >= bytes);
+    }
+
+    void FormatChanged(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded) Refresh();
+    }
+
+    void LimitChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded) Refresh();
+    }
+
     void Refresh()
     {
         var busy = running != null;
+        bool video = Format is "MP4" or "MKV";
+        VideoSettings.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
+        AudioHint.Visibility = video ? Visibility.Collapsed : Visibility.Visible;
+        VideoSettings.IsEnabled = !busy;
         var empty = items.Count == 0;
         var pending = items.Where(i => i.Saved == null).ToList();
         AddMore.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
@@ -262,9 +289,12 @@ public partial class MainWindow : Window
             errors > 0 ? $"{pending.Count} remaining  ·  {errors} failed" : $"{pending.Count} in queue";
         var done = !empty && pending.Count == 0 && string.IsNullOrWhiteSpace(Links.Text);
         Arrow.Visibility = busy || done ? Visibility.Collapsed : Visibility.Visible;
-        ActionText.Text = busy ? "Cancel" : done ? "Start over" :
+        ActionText.Text = busy ? "Cancel" :
+            done && OversizeVideos().Any() ? "Compress copies" : done ? "Start over" :
             errors > 0 && errors == pending.Count && string.IsNullOrWhiteSpace(Links.Text) ? "Retry failed" :
-            pending.Count > 0 && pending.All(i => i.Source.Local) && string.IsNullOrWhiteSpace(Links.Text) ? "Convert" : "Download";
+            pending.Count > 0 && pending.All(i => i.Source.Local) && string.IsNullOrWhiteSpace(Links.Text)
+                ? (Options.LimitMB > 0 ? "Compress" : "Convert")
+                : "Download";
     }
 
     async void Start(object sender, RoutedEventArgs e)
@@ -272,8 +302,20 @@ public partial class MainWindow : Window
         if (running != null) { running.Cancel(); return; }
         if (!CommitInput()) return;
         if (items.Count == 0) { Notice.Text = "Paste a link or choose Add files."; Links.Focus(); return; }
-        if (items.All(i => i.Saved != null)) { Clear(sender, e); return; }
-        var format = (string)Formats.Children.OfType<RadioButton>().First(b => b.IsChecked == true).Content;
+        if (items.All(i => i.Saved != null))
+        {
+            var copies = OversizeVideos().ToList();
+            if (copies.Count == 0) { Clear(sender, e); return; }
+            foreach (var item in copies)
+            {
+                item.Source = new Source(item.Saved!, true);
+                item.Saved = null;
+                item.Status.Text = "Waiting";
+                item.Status.Foreground = (Brush)Resources["Muted"];
+            }
+        }
+        var format = Format;
+        var options = Options;
         running = new CancellationTokenSource();
         Notice.Text = "";
         Refresh();
@@ -288,10 +330,14 @@ public partial class MainWindow : Window
                 item.Status.Foreground = (Brush)Resources["Muted"];
                 try
                 {
-                    item.Saved = await media.Save(item.Source, format, folder, s => item.Status.Text = s, running.Token);
-                    item.Name.Text = Path.GetFileName(item.Saved);
+                    var saved = await media.Save(item.Source, format, folder, s => item.Status.Text = s, running.Token, options);
+                    var size = new FileInfo(saved).Length;
+                    item.Saved = saved;
+                    item.VideoBytes = format is "MP4" or "MKV" ? size : 0;
+                    item.Name.Text = Path.GetFileName(saved);
                     item.Name.ToolTip = item.Saved;
-                    item.Status.Text = "Saved  ·  " + format;
+                    var sizeText = size < 1_000_000 ? $"{Math.Ceiling(size / 1000d)} KB" : $"{size / 1_000_000d:0.##} MB";
+                    item.Status.Text = $"Saved  ·  {format}  ·  {sizeText}";
                     item.Status.ToolTip = item.Saved;
                     item.Status.Foreground = Brushes.DarkGreen;
                 }
